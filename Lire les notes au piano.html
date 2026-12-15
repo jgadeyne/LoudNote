@@ -231,7 +231,7 @@ function listen(){
 
 /* Reconnaissance vocale : on dit le nom de la note */
 const ALIAS={do:0,dot:0,dos:0,doo:0,deau:0,ré:2,re:2,rez:2,raie:2,ray:2,mi:4,mie:4,mid:4,fa:5,fat:5,fas:5,sol:7,seul:7,sold:7,la:9,là:9,lat:9,si:11,ci:11,ssi:11,six:11,eau:0,dau:0,rê:2,sole:7,soul:7,lah:9,cie:11};
-let rec=null;
+let rec=null,vt=null;
 function pcFromText(t){
   const w=t.toLowerCase().replace(/[^a-zàâéèêëîïôûùç ]/g,' ').split(/\s+/).filter(Boolean);
   for(let i=w.length-1;i>=0;i--)if(Object.prototype.hasOwnProperty.call(ALIAS,w[i]))return ALIAS[w[i]];
@@ -240,7 +240,7 @@ function pcFromText(t){
 function startVoice(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){$('micstate').textContent='La reconnaissance vocale n’est pas disponible ici. Utilise les touches, ou le mode piano.';return false}
-  const r=new SR();rec=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
+  const r=new SR();rec=r;r.lang='fr-FR';r.continuous=false;r.interimResults=true;r.maxAlternatives=3;
   r.onresult=e=>{
     if(!run||locked)return;
     const res=e.results[e.results.length-1];$('micstate').textContent='J’entends : « '+res[0].transcript+' »';
@@ -249,13 +249,14 @@ function startVoice(){
       if(pc>=0){answer(cur.midi-cur.pc+pc);return}
     }
   };
-  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){rec=null;$('micstate').textContent='Micro ou reconnaissance vocale refusés. Autorise-les (Réglages > Safari > Micro, et active la dictée dans Réglages > Général > Clavier), puis relance.'}};
-  r.onend=()=>{setTimeout(()=>{if(run&&rec===r)try{r.start()}catch(_){}},200)};
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){rec=null;$('micstate').textContent='Micro ou reconnaissance vocale refusés. Autorise-les (Réglages > Safari > Micro, et active la dictée dans Réglages > Général > Clavier), puis relance.'}else if(e.error!=='no-speech'&&e.error!=='aborted'){$('micstate').textContent='Erreur de reconnaissance : '+e.error}};
+  r.onaudiostart=()=>{$('micstate').textContent='Écoute en cours : dis le nom de la note (Do, Ré, Mi…).'};
+  r.onend=()=>{setTimeout(()=>{if(run&&rec===r)try{r.start()}catch(_){}},120)};
   try{r.start()}catch(_){}
-  $('micstate').textContent='Micro actif : dis le nom de la note (Do, Ré, Mi…).';
+  $('micstate').textContent='Démarrage de l’écoute…';vt=setInterval(()=>{if(run&&rec===r&&!locked)try{r.start()}catch(_){}},400);
   return true;
 }
-function stopVoice(){const r=rec;rec=null;if(r)try{r.abort()}catch(_){}}
+function stopVoice(){clearInterval(vt);const r=rec;rec=null;if(r)try{r.abort()}catch(_){}}
 
 async function start(){
   st={ok:0,ko:0,pts:0,streak:0,times:[],errs:{}};
